@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Data Masking System — Architecture Overview</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 20px; background: #f8f9fa; }
+        .container { max-width: 1400px; margin: 0 auto; background: white; padding: 24px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        h1 { color: #1a365d; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; font-size: 1.75rem; font-weight: 600; margin-bottom: 20px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; padding: 16px; background: #f7fafc; border-radius: 4px; border: 1px solid #e2e8f0; }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4a5568; }
+        .legend-color { width: 16px; height: 16px; border-radius: 3px; border: 1.5px solid; }
+        .diagram-wrapper { overflow: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Smart Data Masking System — Architecture Overview</h1>
+
+        <div class="legend">
+            <div class="legend-item"><span class="legend-color" style="background:#f0f4f8;border-color:#2c5282"></span>Policy Layer</div>
+            <div class="legend-item"><span class="legend-color" style="background:#f0faf4;border-color:#276749"></span>Auto-Tagger</div>
+            <div class="legend-item"><span class="legend-color" style="background:#fef5e7;border-color:#c05621"></span>Compiler</div>
+            <div class="legend-item"><span class="legend-color" style="background:#f0fff4;border-color:#2f855a"></span>Runtime Enforcement</div>
+            <div class="legend-item"><span class="legend-color" style="background:#fff0f5;border-color:#b83280"></span>Database Backends</div>
+            <div class="legend-item"><span class="legend-color" style="background:#faf0fa;border-color:#6b3280"></span>Delivery Interfaces</div>
+        </div>
+
+        <div class="diagram-wrapper">
+            <div class="mermaid">
+flowchart TB
+    subgraph POLICY["Policy Layer — Single Source of Truth"]
+        POLICY_YAML["masking-policy.yaml<br/>roles → table.column → strategy"]
+        TAGS_JSON["tags.json<br/>PII_HIGH / FINANCIAL_CONFIDENTIAL<br/>+ confidence scores"]
+        POLICY_YAML --> TAGS_JSON
+    end
+
+    subgraph AUTO_TAG["Auto-Tagger (PIIScanner)"]
+        SCHEMA_INTROSPECT["Schema Introspection<br/>column names, types, constraints"]
+        STAT_PROFILE["Statistical Profiling<br/>entropy, regex, uniqueness, format"]
+        FK_GRAPH["FK Graph Propagation<br/>sensitivity flows across relationships"]
+        SCHEMA_INTROSPECT --> STAT_PROFILE --> FK_GRAPH --> TAGS_JSON
+    end
+
+    subgraph COMPILER["Policy Compiler"]
+        PG_LABELS["PostgreSQL<br/>SECURITY LABEL FOR anon"]
+        MYSQL_VIEWS["MySQL<br/>Views + Triggers"]
+        SQLITE_VFS["SQLite<br/>VFS Virtual Tables"]
+        PROXY_RULES["Proxy Rewrite Rules<br/>JSON for sqlglot"]
+        POLICY_YAML --> PG_LABELS
+        POLICY_YAML --> MYSQL_VIEWS
+        POLICY_YAML --> SQLITE_VFS
+        POLICY_YAML --> PROXY_RULES
+    end
+
+    subgraph RUNTIME["Runtime Enforcement"]
+        PROXY["MaskingProxy (Go)<br/>Port 5433/3307<br/>sqlglot AST Rewrite"]
+        FPE["DeterministicFPE Engine<br/>NIST FF1 + Per-Role Keys"]
+        AUDIT["TamperEvidentLog<br/>Hash-Chained JSONL"]
+
+        PROXY --> FPE
+        PROXY --> AUDIT
+        PROXY_RULES --> PROXY
+    end
+
+    subgraph BACKENDS["Database Backends"]
+        PG["PostgreSQL 16+<br/>Native SECURITY LABEL<br/>+ pg_audit"]
+        MYSQL["MySQL 8.0+<br/>Views/Triggers<br/>+ audit_log"]
+        SQLITE["SQLite 3.45+<br/>VFS Layer<br/>Zero App Changes"]
+    end
+
+    subgraph DELIVERY["Delivery Interfaces"]
+        STREAMLIT["Streamlit Dashboard<br/>Role Switcher + Live Preview<br/>Export Audit Pack"]
+        CLI["CLI (Typer)<br/>mask scan/compile/audit"]
+        API["REST API (FastAPI)<br/>+ Postman Collection"]
+    end
+
+    PG_LABELS --> PG
+    MYSQL_VIEWS --> MYSQL
+    SQLITE_VFS --> SQLITE
+    PROXY --> PG
+    PROXY --> MYSQL
+    PROXY --> SQLITE
+
+    PG --> DELIVERY
+    MYSQL --> DELIVERY
+    SQLITE --> DELIVERY
+    PROXY --> DELIVERY
+    AUDIT --> DELIVERY
+
+    classDef policy fill:#f0f4f8,stroke:#2c5282,stroke-width:1.5px,color:#1a365d
+    classDef autotag fill:#f0faf4,stroke:#276749,stroke-width:1.5px,color:#1a4a2e
+    classDef compiler fill:#fef5e7,stroke:#c05621,stroke-width:1.5px,color:#743a0c
+    classDef runtime fill:#f0fff4,stroke:#2f855a,stroke-width:1.5px,color:#1c4532
+    classDef backend fill:#fff0f5,stroke:#b83280,stroke-width:1.5px,color:#6b1a4e
+    classDef delivery fill:#faf0fa,stroke:#6b3280,stroke-width:1.5px,color:#3d1a4e
+
+    class POLICY_YAML,TAGS_JSON policy
+    class SCHEMA_INTROSPECT,STAT_PROFILE,FK_GRAPH autotag
+    class PG_LABELS,MYSQL_VIEWS,SQLITE_VFS,PROXY_RULES compiler
+    class PROXY,FPE,AUDIT runtime
+    class PG,MYSQL,SQLITE backend
+    class STREAMLIT,CLI,API delivery
+            </div>
+        </div>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            securityLevel: 'loose',
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            }
+        });
+    </script>
+</body>
+</html>
